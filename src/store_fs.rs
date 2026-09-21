@@ -1,7 +1,27 @@
 use bevy_log::{debug, error, warn};
-use bevy_platform::dirs::preferences_dir;
 use bevy_tasks::IoTaskPool;
 use std::{fs, path::PathBuf};
+
+/// Where to put the settings file.
+///
+/// `bevy_platform::dirs::preferences_dir` only knows windows/macos/linux and
+/// returns `None` for everything else, iOS included — which made
+/// `SettingsStore::new` build a store with no `base_path` and silently drop
+/// every load and save on the floor, logging nothing above a `warn!`. An iOS
+/// app is sandboxed with its own `HOME`, the same shape as macOS's, so the
+/// fix is to read it the same way rather than through `Library/Preferences`
+/// specifically — that directory is the one iOS itself manages for
+/// `NSUserDefaults`, and a plain TOML file dropped in beside it risks
+/// colliding with that. `Library/Application Support` is Apple's documented
+/// home for a file an app owns the format of.
+#[cfg(target_os = "ios")]
+fn preferences_dir() -> Option<PathBuf> {
+    #[allow(deprecated)]
+    std::env::home_dir().map(|home| home.join("Library/Application Support"))
+}
+
+#[cfg(not(target_os = "ios"))]
+use bevy_platform::dirs::preferences_dir;
 
 /// Persistent storage which uses the local filesystem. Settings will be located in the
 /// OS-specific directory for user settings.
